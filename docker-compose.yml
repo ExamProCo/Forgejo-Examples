@@ -1,0 +1,104 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forgejo
+      POSTGRES_USER: forgejo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - forgejo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forgejo"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - forgejo
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:10
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      FORGEJO__server__DOMAIN: ${FORGEJO_DOMAIN}
+      FORGEJO__server__ROOT_URL: ${FORGEJO_ROOT_URL:-https://${FORGEJO_DOMAIN}/}
+      FORGEJO__server__SSH_PORT: "222"
+      FORGEJO__database__DB_TYPE: postgres
+      FORGEJO__database__HOST: postgres:5432
+      FORGEJO__database__NAME: forgejo
+      FORGEJO__database__USER: forgejo
+      FORGEJO__database__PASSWD: ${POSTGRES_PASSWORD}
+      FORGEJO__database__SSL_MODE: disable
+      FORGEJO__cache__ADAPTER: redis
+      FORGEJO__cache__HOST: redis://redis:6379/0
+      FORGEJO__session__PROVIDER: redis
+      FORGEJO__session__PROVIDER_CONFIG: redis://redis:6379/1
+      FORGEJO__queue__TYPE: redis
+      FORGEJO__queue__CONN_STR: redis://redis:6379/2
+      FORGEJO__security__SECRET_KEY: ${FORGEJO_SECRET_KEY}
+      FORGEJO__security__INTERNAL_TOKEN: ${FORGEJO_INTERNAL_TOKEN}
+    volumes:
+      - forgejo_data:/data
+    ports:
+      - "80:3000"
+      - "222:22"
+    networks:
+      - forgejo
+
+  forgejo-runner:
+    image: code.forgejo.org/forgejo/runner:6
+    restart: unless-stopped
+    depends_on:
+      - forgejo
+    environment:
+      FORGEJO_INSTANCE_URL: http://forgejo:3000
+      FORGEJO_RUNNER_REGISTRATION_TOKEN: ${FORGEJO_RUNNER_REGISTRATION_TOKEN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./runner/config.yml:/etc/runner/config.yml
+      - runner_data:/data
+    user: root
+    working_dir: /data
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ ! -f /data/.runner ]; then
+          forgejo-runner register \
+            --no-interactive \
+            --instance $$FORGEJO_INSTANCE_URL \
+            --token $$FORGEJO_RUNNER_REGISTRATION_TOKEN \
+            --name docker-runner \
+            --labels "docker:docker://node:22-bookworm,ubuntu-latest:docker://ubuntu:22.04"
+        fi
+        exec forgejo-runner daemon --config /etc/runner/config.yml
+    networks:
+      - forgejo
+
+networks:
+  forgejo:
+    driver: bridge
+
+volumes:
+  forgejo_data:
+  postgres_data:
+  redis_data:
+  runner_data:

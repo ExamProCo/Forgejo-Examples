@@ -1,0 +1,17 @@
+name: Hello Forgejo
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  hello:
+    runs-on: docker
+
+    steps:
+      - name: Say hello
+        run: |
+          echo "Hello from Forgejo Actions"
+          echo "Repo: ${{ github.repository }}"
+          echo "Commit: ${{ github.sha }}"
+          date

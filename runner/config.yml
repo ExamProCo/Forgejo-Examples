@@ -1,0 +1,23 @@
+log:
+  level: info
+
+runner:
+  capacity: 3
+  timeout: 3h
+  insecure: false
+
+cache:
+  enabled: true
+
+container:
+  network: vsc_forgejo
+  privileged: false
+  options:
+  workdir_parent:
+
+host:
+  workdir_parent:
+
+labels:
+  - "docker:docker://node:22-bookworm"
+  - "ubuntu-latest:docker://ubuntu:22.04"
