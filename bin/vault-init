@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+
+ENV="${1:-}"
+if [[ "$ENV" != "prod" && "$ENV" != "dev" ]]; then
+  echo "Usage: $0 <prod|dev>"
+  exit 1
+fi
+
+VAULT_FILE="$PROJECT_DIR/playbooks/vaults/$ENV.yml"
+
+if [[ -f "$VAULT_FILE" ]] && head -1 "$VAULT_FILE" | grep -q '^\$ANSIBLE_VAULT'; then
+  echo "ERROR: $VAULT_FILE already exists and is encrypted."
+  echo "To edit it: ansible-vault edit $VAULT_FILE"
+  exit 1
+fi
+
+read -rp "FORGEJO_DOMAIN: " FORGEJO_DOMAIN
+
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+FORGEJO_SECRET_KEY=$(openssl rand -hex 32)
+FORGEJO_INTERNAL_TOKEN=$(openssl rand -hex 32)
+
+echo ""
+echo "FORGEJO_RUNNER_REGISTRATION_TOKEN is obtained from the Forgejo admin UI"
+echo "after first deploy: Admin → Actions → Runners → Create new token."
+echo "Leave blank now and re-run 'ansible-vault edit' after Forgejo is up."
+read -rp "FORGEJO_RUNNER_REGISTRATION_TOKEN (blank to fill in later): " FORGEJO_RUNNER_REGISTRATION_TOKEN
+
+TMPFILE=$(mktemp)
+trap 'rm -f "$TMPFILE"' EXIT
+
+cat > "$TMPFILE" <<EOF
+POSTGRES_PASSWORD: "$POSTGRES_PASSWORD"
+FORGEJO_DOMAIN: "$FORGEJO_DOMAIN"
+FORGEJO_SECRET_KEY: "$FORGEJO_SECRET_KEY"
+FORGEJO_INTERNAL_TOKEN: "$FORGEJO_INTERNAL_TOKEN"
+FORGEJO_RUNNER_REGISTRATION_TOKEN: "$FORGEJO_RUNNER_REGISTRATION_TOKEN"
+EOF
+
+ansible-vault encrypt "$TMPFILE" --output "$VAULT_FILE"
+echo ""
+echo "Vault written to $VAULT_FILE"
+echo "To update the runner token later: ansible-vault edit $VAULT_FILE"

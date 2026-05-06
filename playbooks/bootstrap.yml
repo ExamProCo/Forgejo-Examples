@@ -1,0 +1,65 @@
+---
+- name: Bootstrap CPX11 for Docker Swarm
+  hosts: vsc-server
+  become: yes
+  tasks:
+    - name: Install apt prerequisites
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - python3-pip
+          - python3-jsondiff
+        state: present
+        update_cache: yes
+
+    - name: Create /etc/apt/keyrings directory
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Add Docker GPG key
+      get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Add Docker apt repository
+      apt_repository:
+        repo: "deb [arch={{ ansible_architecture | replace('x86_64', 'amd64') }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+        filename: docker
+
+    - name: Install Docker packages
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Create docker group
+      group:
+        name: docker
+        state: present
+
+    - name: Add ansible_user to docker group
+      user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: yes
+
+    - name: Reset SSH connection to pick up group membership
+      meta: reset_connection
+
+    - name: Verify Docker access
+      command: docker info
+      changed_when: false
+
+    - name: Initialize Docker Swarm
+      command: docker swarm init --advertise-addr {{ swarm_advertise_addr | default(ansible_default_ipv4.address) }}
+      ignore_errors: yes

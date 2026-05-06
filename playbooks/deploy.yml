@@ -1,0 +1,52 @@
+---
+- name: Deploy Forgejo stack to production
+  hosts: vsc-server
+  become: yes
+  vars_files:
+    - vaults/prod.yml
+  vars:
+    stack_name: vsc
+    compose_file: ./../docker-compose.prod.yml
+
+  tasks:
+    - name: Assert Swarm is initialized
+      command: "docker info --format '{{ '{{' }}.Swarm.LocalNodeState{{ '}}' }}'"
+      register: swarm_state
+      failed_when: swarm_state.stdout != 'active'
+      changed_when: false
+
+    - name: Copy docker-compose.prod.yml to remote
+      copy:
+        src: "{{ compose_file }}"
+        dest: /tmp/docker-compose.prod.yml
+
+    - name: Deploy Docker Swarm stack
+      community.docker.docker_stack:
+        name: "{{ stack_name }}"
+        compose:
+          - /tmp/docker-compose.prod.yml
+        state: present
+      environment:
+        POSTGRES_PASSWORD: "{{ POSTGRES_PASSWORD }}"
+        FORGEJO_DOMAIN: "{{ FORGEJO_DOMAIN }}"
+        FORGEJO_SECRET_KEY: "{{ FORGEJO_SECRET_KEY }}"
+        FORGEJO_INTERNAL_TOKEN: "{{ FORGEJO_INTERNAL_TOKEN }}"
+        FORGEJO_RUNNER_REGISTRATION_TOKEN: "{{ FORGEJO_RUNNER_REGISTRATION_TOKEN }}"
+
+    - name: List services
+      command: docker service ls
+      register: service_list
+      changed_when: false
+
+    - name: Show services
+      debug:
+        msg: "{{ service_list.stdout }}"
+
+    - name: List stack tasks
+      command: "docker stack ps {{ stack_name }}"
+      register: stack_ps
+      changed_when: false
+
+    - name: Show stack tasks
+      debug:
+        msg: "{{ stack_ps.stdout }}"

@@ -3,7 +3,12 @@
     "allow": [
       "Bash(docker compose *)",
       "Bash(docker-compose ps *)",
-      "Bash(docker network *)"
+      "Bash(docker network *)",
+      "Read(//mnt/c/Users/andre/Sites/hajimari/bin/**)",
+      "Read(//mnt/c/Users/andre/Sites/hajimari/playbooks/**)",
+      "Bash(pip3 show *)",
+      "Bash(python3 -m pip show ansible ansible-core)",
+      "Bash(ansible-playbook --version)"
     ]
   }
 }

@@ -10,5 +10,5 @@ if [[ -f "$PROJECT_DIR/.env" ]]; then
   set +a
 fi
 
-exec docker compose -f "$PROJECT_DIR/docker-compose.yml" exec postgres \
+exec docker compose -f "$PROJECT_DIR/docker-compose.dev.yml" exec postgres \
   psql -U forgejo -d forgejo
