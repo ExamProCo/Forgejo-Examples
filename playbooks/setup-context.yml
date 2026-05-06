@@ -1,0 +1,79 @@
+- name: Configure local SSH and Docker context for a remote server
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars:
+    server_name: "heternzer"
+    ssh_key_path: "{{ ansible_env.HOME }}/.ssh/id_ed25519"
+    ssh_config_path: "{{ ansible_env.HOME }}/.ssh/config"
+    # Pass at runtime: ansible-playbook setup-context.yml -e "instance_public_ip=1.2.3.4"
+  tasks:
+    - name: Verify required variable is set
+      fail:
+        msg: "instance_public_ip is required. Pass it with -e 'instance_public_ip=x.x.x.x'"
+      when: instance_public_ip is not defined
+
+    - name: Ensure .ssh directory exists
+      file:
+        path: "{{ ansible_env.HOME }}/.ssh"
+        state: directory
+        mode: '0700'
+
+    - name: Remove existing SSH host entry if present
+      blockinfile:
+        path: "{{ ssh_config_path }}"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK - {{ server_name }}"
+        block: ""
+        state: absent
+      ignore_errors: yes
+
+    - name: Add SSH host configuration
+      blockinfile:
+        path: "{{ ssh_config_path }}"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK - {{ server_name }}"
+        block: |
+          Host {{ server_name }}
+              HostName {{ instance_public_ip }}
+              User root
+              IdentityFile {{ ssh_key_path }}
+              IdentitiesOnly yes
+              StrictHostKeyChecking no
+              UserKnownHostsFile /dev/null
+        create: yes
+        mode: '0600'
+
+    - name: Wait for SSH to be available
+      wait_for:
+        host: "{{ instance_public_ip }}"
+        port: 22
+        delay: 5
+        timeout: 120
+
+    - name: Test SSH connection
+      command: ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=no {{ server_name }} echo "SSH connection successful"
+      register: ssh_test
+      ignore_errors: yes
+
+    - name: Create Docker context
+      shell: |
+        docker context rm {{ server_name }} 2>/dev/null || true
+        docker context create {{ server_name }} --docker "host=ssh://{{ server_name }}"
+      when: ssh_test is succeeded
+
+    - name: Update inventory.ini
+      blockinfile:
+        path: "{{ playbook_dir }}/../inventory.ini"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK - {{ server_name }}"
+        block: |
+          [{{ server_name }}]
+          {{ instance_public_ip }} ansible_user=root ansible_ssh_private_key_file={{ ssh_key_path }} ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+        create: yes
+        mode: '0644'
+
+    - name: Display status
+      debug:
+        msg: |
+          Done!
+          - SSH:           ssh {{ server_name }}
+          - Docker:        docker context use {{ server_name }}
+          - Next playbook: ansible-playbook -i inventory.ini your-playbook.yml -l {{ server_name }}

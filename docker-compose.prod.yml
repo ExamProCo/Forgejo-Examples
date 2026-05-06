@@ -40,8 +40,9 @@ services:
     image: codeberg.org/forgejo/forgejo:10
     environment:
       FORGEJO__server__DOMAIN: ${FORGEJO_DOMAIN}
-      FORGEJO__server__ROOT_URL: https://${FORGEJO_DOMAIN}/
+      FORGEJO__server__ROOT_URL: ${FORGEJO_ROOT_URL}
       FORGEJO__server__SSH_PORT: "222"
+      FORGEJO__server__PROTOCOL: http
       FORGEJO__database__DB_TYPE: postgres
       FORGEJO__database__HOST: postgres:5432
       FORGEJO__database__NAME: forgejo
@@ -59,14 +60,21 @@ services:
     volumes:
       - forgejo_data:/data
     ports:
-      - "80:3000"
-      - "222:22"
+      - target: 3000
+        published: 80
+        protocol: tcp
+        mode: host
+      - target: 22
+        published: 222
+        protocol: tcp
+        mode: host
     networks:
       - forgejo
     deploy:
       replicas: 1
       restart_policy:
-        condition: on-failure
+        condition: any
+        delay: 5s
 
   forgejo-runner:
     image: code.forgejo.org/forgejo/runner:6
@@ -76,6 +84,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - runner_data:/data
+    configs:
+      - source: runner_config
+        target: /etc/runner/config.yml
     user: root
     working_dir: /data
     entrypoint: ["/bin/sh", "-c"]
@@ -97,9 +108,14 @@ services:
       restart_policy:
         condition: on-failure
 
+configs:
+  runner_config:
+    file: /tmp/runner-config.yml
+
 networks:
   forgejo:
     driver: overlay
+    attachable: true
 
 volumes:
   forgejo_data:

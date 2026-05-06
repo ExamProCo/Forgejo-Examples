@@ -20,6 +20,11 @@
         src: "{{ compose_file }}"
         dest: /tmp/docker-compose.prod.yml
 
+    - name: Copy runner config to remote
+      copy:
+        src: ./../runner/config.yml
+        dest: /tmp/runner-config.yml
+
     - name: Deploy Docker Swarm stack
       community.docker.docker_stack:
         name: "{{ stack_name }}"
@@ -29,6 +34,7 @@
       environment:
         POSTGRES_PASSWORD: "{{ POSTGRES_PASSWORD }}"
         FORGEJO_DOMAIN: "{{ FORGEJO_DOMAIN }}"
+        FORGEJO_ROOT_URL: "{{ FORGEJO_ROOT_URL }}"
         FORGEJO_SECRET_KEY: "{{ FORGEJO_SECRET_KEY }}"
         FORGEJO_INTERNAL_TOKEN: "{{ FORGEJO_INTERNAL_TOKEN }}"
         FORGEJO_RUNNER_REGISTRATION_TOKEN: "{{ FORGEJO_RUNNER_REGISTRATION_TOKEN }}"
